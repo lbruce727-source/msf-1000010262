@@ -157,6 +157,14 @@ fun LivePlayerOverlay(
         mutableStateOf(if (HakTvStore.getPreferredEngine(ctx, channel.id) == "vlc") "vlc" else "exo")
     }
     var autoSwitchedVlc by remember(channel.id, activeUrl) { mutableStateOf(false) }
+    var showDualScreen by remember { mutableStateOf(false) }
+    var prevChannelObj by remember(channel.id) {
+        val pid = ProFeaturesV114.getPreviousChannelId(ctx)
+        mutableStateOf(allChannels.firstOrNull { it.id == pid && it.id != channel.id })
+    }
+    LaunchedEffect(channel.id) {
+        ProFeaturesV114.recordChannelOpen(ctx, channel.id)
+    }
     var errorMsg by remember { mutableStateOf("") }
     var qualityLabel by remember(channel.id) { mutableStateOf("") }
     var selectedQualityId by remember(channel.id) {
@@ -630,10 +638,12 @@ fun LivePlayerOverlay(
                         isBuffering = false
                         errorMsg = ""
                         HakTvStore.setPreferredEngine(ctx, channel.id, "vlc")
+                        ProFeaturesV114.recordPulse(ctx, channel.id, true)
                     },
                     onError = { msg ->
                         isBuffering = false
                         errorMsg = msg
+                        ProFeaturesV114.recordPulse(ctx, channel.id, false)
                     }
                 )
             } else {
@@ -1067,6 +1077,56 @@ fun LivePlayerOverlay(
                     }
                 }
 
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val prevCh = prevChannelObj
+                    if (prevCh != null) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(99.dp))
+                                .background(gold.copy(0.18f))
+                                .border(0.8.dp, gold.copy(0.65f), RoundedCornerShape(99.dp))
+                                .clickable { onSwitchChannel(prevCh) }
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
+                            Text("↩️ ${prevCh.name.take(12)}", color = gold, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                        }
+                    }
+                    if (allChannels.size >= 2) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(99.dp))
+                                .background(skyBlue.copy(0.18f))
+                                .border(0.8.dp, skyBlue.copy(0.65f), RoundedCornerShape(99.dp))
+                                .clickable { showDualScreen = true }
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
+                            Text("◫ شاشتان", color = skyBlue, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                        }
+                    }
+                    if (isSportsChannel) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(99.dp))
+                                .background(crimson.copy(0.2f))
+                                .border(0.8.dp, crimson.copy(0.7f), RoundedCornerShape(99.dp))
+                                .padding(horizontal = 9.dp, vertical = 5.dp)
+                        ) {
+                            Text("⚽ وضع المباراة", color = Color.White, fontSize = 9.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                        }
+                    }
+                }
+                if (showDualScreen) {
+                    val pairCh = prevChannelObj ?: allChannels.firstOrNull { it.id != channel.id } ?: channel
+                    DualScreenPlayerDialog(
+                        firstChannel = channel,
+                        secondChannel = pairCh,
+                        onDismiss = { showDualScreen = false }
+                    )
+                }
                 val relatedList = remember(channel.id, allChannels, similarFilter) {
                     val base = when (similarFilter) {
                         "group" -> allChannels.filter { it.group.equals(channel.group, ignoreCase = true) }

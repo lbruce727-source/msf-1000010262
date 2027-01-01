@@ -1145,6 +1145,44 @@ private fun MainAppContent(
                 )
             }
 
+            val sharedBannerCfg = remember(cloudConfig.sharedPackEnabled, cloudConfig.sharedPackExpiresMs, cloudConfig.sharedPackLabel) {
+                SharedPlaylistManager.loadConfig(ctx)
+            }
+            if (sharedBannerCfg.isCurrentlyActive()) {
+                val sharedCount = remember(channels) { channels.count { it.sourceId == SharedPlaylistManager.SOURCE_ID } }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Gold.copy(0.2f))
+                        .border(0.6.dp, Gold.copy(0.7f))
+                        .clickable {
+                            tab = 0
+                            selectedGroup = "الكل"
+                            selectedCountry = "الكل"
+                        }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        "⭐ ${sharedBannerCfg.label} · ${sharedBannerCfg.remainingLabel()}${if (sharedCount > 0) " · $sharedCount قناة" else ""}",
+                        color = Gold,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Gold)
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
+                        Text("دخول مباشر", color = BgObsidian, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                    }
+                }
+            }
             if (cloudConfig.featuredBanner.isNotBlank()) {
                 Row(
                     modifier = Modifier
@@ -2205,12 +2243,14 @@ private fun YacineHomeScreen(
     val onlineBase = remember(channels, hideOffline) {
         if (hideOffline) channels.filter { it.isOnline } else channels
     }
-    val ftaChannelsCount = remember(onlineBase) { onlineBase.count { !it.sourceId.startsWith("xtream_") } }
+    val sharedChannelsCount = remember(onlineBase) { onlineBase.count { it.sourceId == SharedPlaylistManager.SOURCE_ID } }
+    val ftaChannelsCount = remember(onlineBase) { onlineBase.count { !it.sourceId.startsWith("xtream_") && it.sourceId != SharedPlaylistManager.SOURCE_ID } }
     val xtreamChannelsCount = remember(onlineBase) { onlineBase.count { it.sourceId.startsWith("xtream_") } }
     val baseChannels = remember(onlineBase, sourceFilter) {
         when (sourceFilter) {
-            "مجاني" -> onlineBase.filter { !it.sourceId.startsWith("xtream_") }
+            "مجاني" -> onlineBase.filter { !it.sourceId.startsWith("xtream_") && it.sourceId != SharedPlaylistManager.SOURCE_ID }
             "Xtream" -> onlineBase.filter { it.sourceId.startsWith("xtream_") }
+            "مميزة" -> onlineBase.filter { it.sourceId == SharedPlaylistManager.SOURCE_ID }
             else -> onlineBase
         }
     }
@@ -2259,8 +2299,15 @@ private fun YacineHomeScreen(
         SmartHealthEngine.findFastestChannels(baseChannels, limit = 10)
     }
 
-    val homeTiles = remember(baseChannels, categoryCounts, favs, dzCount, beinCount, arabicCount) {
-        listOf(
+    val homeTiles = remember(baseChannels, categoryCounts, favs, dzCount, beinCount, arabicCount, sharedChannelsCount) {
+        buildList {
+            if (sharedChannelsCount > 0) {
+                add(HomeTile("owner_shared_tile", "الباقة المميزة", "⭐", sharedChannelsCount, Color(0xFFF59E0B)) {
+                    sourceFilter = "مميزة"
+                    onShowAllFlat()
+                })
+            }
+            addAll(listOf(
             HomeTile("dz", "قنوات الجزائر", "🇩🇿", dzCount, Gold) { onSelectCountry("🇩🇿 الجزائر") },
             HomeTile("bein", "باقة beIN", "🏆", beinCount, Color(0xFF9333EA)) { onSelectGroup("باقة beIN") },
             HomeTile("arabic_all", "القنوات العربية", "🌍", arabicCount, Emerald) { onSelectGroup("القنوات العربية") },
@@ -2275,7 +2322,8 @@ private fun YacineHomeScreen(
             HomeTile("culture", "ثقافة وتعليم", "🎓", categoryCounts["ثقافة"] ?: 0, Gold) { onSelectGroup("ثقافة") },
             HomeTile("favs", "المفضلة", "⭐", favs.size, Gold) { onSelectGroup("المفضلة") },
             HomeTile("all", "كل القنوات", "📡", baseChannels.size, Crimson) { onShowAllFlat() }
-        )
+            ))
+        }
     }
 
     Column(
@@ -2350,11 +2398,14 @@ private fun YacineHomeScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                val srcTabs = listOf(
-                    Triple("الكل", "الكل (${onlineBase.size})", Gold),
-                    Triple("مجاني", "🆓 مجاني ($ftaChannelsCount)", Emerald),
-                    Triple("Xtream", "📡 Xtream ($xtreamChannelsCount)", SkyBlue)
-                )
+                val srcTabs = buildList {
+                    add(Triple("الكل", "الكل (${onlineBase.size})", Gold))
+                    add(Triple("مجاني", "مجاني ($ftaChannelsCount)", Emerald))
+                    add(Triple("Xtream", "Xtream ($xtreamChannelsCount)", SkyBlue))
+                    if (sharedChannelsCount > 0) {
+                        add(Triple("مميزة", "⭐ ($sharedChannelsCount)", Color(0xFFF59E0B)))
+                    }
+                }
                 srcTabs.forEach { (key, title, accent) ->
                     val active = sourceFilter == key
                     Box(
@@ -2422,6 +2473,27 @@ private fun YacineHomeScreen(
                     }
 
                     item(key = "clock_net_strip") {
+                        val lastCh = remember(channels) {
+                            val lid = ProFeaturesV114.getLastChannelId(homeCtx)
+                            channels.firstOrNull { it.id == lid }
+                        }
+                        if (lastCh != null) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 6.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Emerald.copy(0.14f))
+                                    .border(0.8.dp, Emerald.copy(0.5f), RoundedCornerShape(12.dp))
+                                    .clickable { onPlay(lastCh) }
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("▶ متابعة آخر قناة: ${lastCh.name}", color = Emerald, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                Text("تشغيل الآن", color = Gold, fontSize = 9.5.sp, fontWeight = FontWeight.Black)
+                            }
+                        }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text("🇩🇿 الجزائر $dateLabel", color = TextMain, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                             if (netQuality != null) {
@@ -2692,8 +2764,11 @@ private fun ChannelCard(channel: TvChannel, isFavorite: Boolean, onPlay: () -> U
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(if (channel.isOnline) Emerald else Crimson))
                 val extraSrv = if (channel.backupUrls.isNotEmpty()) " · ${channel.backupUrls.size + 1} سيرفرات" else ""
+                val cardCtx = LocalContext.current
+                val pulse = remember(channel.id) { ProFeaturesV114.pulseBadge(cardCtx, channel.id) }
                 val pingTxt = if (channel.pingMs > 0) " · ${channel.pingMs}ms" else ""
-                Text("${channel.country} · ${M3uParser.categoryIcon(channel.group)} ${channel.group}$extraSrv$pingTxt", color = if (channel.pingMs in 1..399) Emerald else TextAsh, fontSize = 10.sp, maxLines = 1)
+                val pulseTxt = if (pulse != null) " · ${pulse.first}" else ""
+                Text("${channel.country} · ${M3uParser.categoryIcon(channel.group)} ${channel.group}$extraSrv$pingTxt$pulseTxt", color = pulse?.second ?: if (channel.pingMs in 1..399) Emerald else TextAsh, fontSize = 9.8.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         IconButton(onClick = onToggleFav) { Icon(Icons.Rounded.Star, "مفضلة", tint = if (isFavorite) Gold else Color.White.copy(0.25f)) }
@@ -3269,7 +3344,7 @@ private fun OwnerControlDialog(
                                 colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = SkyBlue, unfocusedBorderColor = Color.White.copy(0.16f), focusedTextColor = TextMain, unfocusedTextColor = TextMain)
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
-                                listOf(0 to "دائم", 1 to "1س", 3 to "3س", 6 to "6س", 24 to "24س").forEach { (hrs, lbl) ->
+                                listOf(0 to "دائم", 6 to "+6س", 24 to "+24س", 168 to "+7أ").forEach { (hrs, lbl) ->
                                     val sel = shHours == hrs
                                     Box(
                                         modifier = Modifier
