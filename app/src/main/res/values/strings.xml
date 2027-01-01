@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Abdelhak TV</string>
+    <string name="sc_channels">القنوات</string>
+    <string name="sc_matches">المباريات</string>
+    <string name="sc_games">الألعاب</string>
+</resources>

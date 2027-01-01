@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="sc_channels"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_channels">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.abdelhak.haktv"
+            android:targetClass="com.abdelhak.haktv.MainActivity">
+            <extra android:name="open_tab" android:value="channels" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="sc_matches"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_matches">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.abdelhak.haktv"
+            android:targetClass="com.abdelhak.haktv.MainActivity">
+            <extra android:name="open_tab" android:value="matches" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="sc_games"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/sc_games">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.abdelhak.haktv"
+            android:targetClass="com.abdelhak.haktv.MainActivity">
+            <extra android:name="open_tab" android:value="games" />
+        </intent>
+    </shortcut>
+</shortcuts>
