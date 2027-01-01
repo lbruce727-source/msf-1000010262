@@ -78,6 +78,8 @@ object M3uParser {
         var pendingRawGroup = ""
         var pendingLogo = ""
         var pendingCountry = ""
+        var pendingUserAgent = ""
+        var pendingReferer = ""
 
         BufferedReader(raw.reader()).use { reader ->
             while (true) {
@@ -95,6 +97,15 @@ object M3uParser {
                         val grp = line.substringAfter(":", "").trim()
                         if (grp.isNotBlank()) pendingRawGroup = grp
                     }
+                    line.startsWith("#EXTVLCOPT:", ignoreCase = true) -> {
+                        val opt = line.substringAfter(":", "").trim()
+                        when {
+                            opt.startsWith("http-user-agent=", ignoreCase = true) ->
+                                pendingUserAgent = opt.substringAfter("=").trim()
+                            opt.startsWith("http-referrer=", ignoreCase = true) || opt.startsWith("http-referer=", ignoreCase = true) ->
+                                pendingReferer = opt.substringAfter("=").trim()
+                        }
+                    }
                     !line.startsWith("#") && isSupportedStreamUrl(line) -> {
                         if (seenUrls.add(line)) {
                             val nm = pendingName.ifBlank { "قناة ${result.size + 1}" }
@@ -107,6 +118,9 @@ object M3uParser {
                                     group = pendingRawGroup,
                                     explicitCountry = pendingCountry.ifBlank { hintCountry }
                                 )
+                                if (pendingUserAgent.isNotBlank() || pendingReferer.isNotBlank()) {
+                                    StreamHeaderRegistry.put(line, pendingUserAgent, pendingReferer)
+                                }
                                 val id = "${sourceId}_${line.hashCode()}"
                                 result.add(
                                     TvChannel(
@@ -126,6 +140,8 @@ object M3uParser {
                         pendingRawGroup = ""
                         pendingLogo = ""
                         pendingCountry = ""
+                        pendingUserAgent = ""
+                        pendingReferer = ""
                     }
                 }
             }

@@ -11,8 +11,8 @@ android {
         applicationId = "com.abdelhak.haktv"
         minSdk = 24
         targetSdk = 35
-        versionCode = 59
-        versionName = "11.3.0-ultra"
+        versionCode = 60
+        versionName = "11.3.1-ultra"
         ndk {
             abiFilters += listOf("arm64-v8a")
         }

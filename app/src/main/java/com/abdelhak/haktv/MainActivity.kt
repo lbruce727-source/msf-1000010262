@@ -683,8 +683,10 @@ private fun MainAppContent(
                     }
                 }
                 if (channels.isNotEmpty()) {
-                    val sampleSize = channels.size.coerceAtMost(140)
-                    val sweep = SmartHealthEngine.checkAndPruneChannels(channels, limit = sampleSize, maxFailsBeforeDelete = 1)
+                    StreamHeaderRegistry.loadFromPrefs(ctx)
+                    val sampleSize = channels.size.coerceAtMost(320)
+                    val sweep = SmartHealthEngine.checkPriorityChannels(channels, favs, limit = sampleSize, maxFailsBeforeDelete = 3)
+                    StreamHeaderRegistry.saveToPrefs(ctx)
                     channels = sweep.channels
                     persistChannelsAsync(sweep.channels)
 
@@ -2190,6 +2192,7 @@ private fun YacineHomeScreen(
     }
     var tonightStatus by remember { mutableStateOf(MovieRepository.tonightMovieStatus()) }
     LaunchedEffect(Unit) {
+        StreamHeaderRegistry.loadFromPrefs(homeCtx)
         while (true) {
             tonightStatus = MovieRepository.tonightMovieStatus()
             delay(1000L)
@@ -2367,12 +2370,32 @@ private fun YacineHomeScreen(
                         Text(
                             title,
                             color = if (active) BgObsidian else TextMain,
-                            fontSize = 10.5.sp,
+                            fontSize = 10.sp,
                             fontWeight = FontWeight.ExtraBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(99.dp))
+                        .background(CardVelvet.copy(alpha = 0.7f))
+                        .border(0.9.dp, Gold.copy(0.45f), RoundedCornerShape(99.dp))
+                        .clickable {
+                            val merged = SmartHealthEngine.mergeBackupServers(channels)
+                            val saved = (channels.size - merged.size).coerceAtLeast(0)
+                            if (saved > 0) {
+                                HakTvStore.saveChannels(homeCtx, merged)
+                                Toast.makeText(homeCtx, "تم دمج $saved قناة مكررة كسيرفرات احتياطية ✅ (أعد فتح القسم للتحديث)", Toast.LENGTH_LONG).show()
+                            } else {
+                                Toast.makeText(homeCtx, "لا توجد قنوات مكررة حالياً ✅", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                        .padding(vertical = 7.dp, horizontal = 9.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("🧹 دمج", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
                 }
             }
 

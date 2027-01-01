@@ -30,17 +30,26 @@ object SmartHealthEngine {
      */
     fun verifyStreamReal(rawUrl: String): Int {
         val isM3u8 = rawUrl.lowercase().contains(".m3u8") || rawUrl.lowercase().contains("hls")
-        for (ua in USER_AGENTS.take(2)) {
+        val savedHdr = StreamHeaderRegistry.get(rawUrl)
+        val agents = buildList {
+            if (!savedHdr?.userAgent.isNullOrBlank()) add(savedHdr!!.userAgent)
+            addAll(USER_AGENTS.take(2))
+        }.distinct()
+        for (ua in agents) {
             val start = System.currentTimeMillis()
             var conn: HttpURLConnection? = null
             try {
                 conn = (URL(rawUrl).openConnection() as HttpURLConnection).apply {
-                    requestMethod = if (isM3u8) "GET" else "HEAD"
+                    // Use lightweight GET + Range instead of HEAD because many Arab/DZ servers reject HEAD
+                    requestMethod = "GET"
                     instanceFollowRedirects = true
-                    connectTimeout = 3500
-                    readTimeout = 4000
+                    connectTimeout = 4000
+                    readTimeout = 4500
                     setRequestProperty("User-Agent", ua)
-                    if (isM3u8) setRequestProperty("Range", "bytes=0-511")
+                    setRequestProperty("Range", "bytes=0-511")
+                    if (!savedHdr?.referer.isNullOrBlank()) {
+                        setRequestProperty("Referer", savedHdr!!.referer)
+                    }
                 }
                 val code = conn.responseCode
                 if (code !in 200..399 && code != 405 && code != 206) continue
@@ -72,10 +81,27 @@ object SmartHealthEngine {
      * Checks channels with real .m3u8 verification, promotes fastest working backup
      * server to primary URL, measures pingMs, and auto-prunes dead channels!
      */
+    /** Prioritizes Favorites + Algeria channels first so key channels are verified immediately. */
+    suspend fun checkPriorityChannels(
+        channels: List<TvChannel>,
+        favoriteIds: Set<String>,
+        limit: Int = 320,
+        maxFailsBeforeDelete: Int = 3
+    ): HealthSweepResult {
+        val (priority, others) = channels.partition {
+            it.id in favoriteIds || it.country == "🇩🇿 الجزائر"
+        }
+        return checkAndPruneChannels(
+            channels = priority + others,
+            limit = limit,
+            maxFailsBeforeDelete = maxFailsBeforeDelete
+        )
+    }
+
     suspend fun checkAndPruneChannels(
         channels: List<TvChannel>,
-        limit: Int = 140,
-        maxFailsBeforeDelete: Int = 1
+        limit: Int = 320,
+        maxFailsBeforeDelete: Int = 3
     ): HealthSweepResult = withContext(Dispatchers.IO) {
         if (channels.isEmpty()) return@withContext HealthSweepResult(channels, 0, 0)
         val head = channels.take(limit)

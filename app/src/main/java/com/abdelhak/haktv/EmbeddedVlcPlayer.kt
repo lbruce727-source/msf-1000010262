@@ -19,6 +19,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 fun EmbeddedVlcPlayerView(
     streamUrl: String,
     userAgent: String,
+    referer: String = "",
     modifier: Modifier = Modifier,
     onBuffering: (Boolean) -> Unit = {},
     onFirstFrame: () -> Unit = {},
@@ -72,6 +73,8 @@ fun EmbeddedVlcPlayerView(
                 setHWDecoderEnabled(true, false)
                 addOption(":network-caching=1500")
                 addOption(":live-caching=1500")
+                if (userAgent.isNotBlank()) addOption(":http-user-agent=$userAgent")
+                if (referer.isNotBlank()) addOption(":http-referrer=$referer")
             }
             mediaPlayer.media = media
             media.release()

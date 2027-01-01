@@ -228,20 +228,22 @@ fun LivePlayerOverlay(
     }
 
     LaunchedEffect(activeUrl, uaIdx) {
-        val ua = SmartHealthEngine.USER_AGENTS[uaIdx.coerceIn(0, SmartHealthEngine.USER_AGENTS.lastIndex)]
+        val savedHdr = StreamHeaderRegistry.get(activeUrl)
+        val ua = if (uaIdx == 0 && !savedHdr?.userAgent.isNullOrBlank()) {
+            savedHdr!!.userAgent
+        } else {
+            SmartHealthEngine.USER_AGENTS[uaIdx.coerceIn(0, SmartHealthEngine.USER_AGENTS.lastIndex)]
+        }
         httpFactory.setUserAgent(ua)
         try {
             val u = java.net.URI(activeUrl)
             val origin = if (u.scheme != null && u.host != null) "${u.scheme}://${u.host}" else ""
-            if (origin.isNotBlank()) {
-                httpFactory.setDefaultRequestProperties(
-                    mapOf(
-                        "Referer" to "$origin/",
-                        "Origin" to origin,
-                        "Accept" to "*/*"
-                    )
-                )
-            }
+            val customRef = savedHdr?.referer?.takeIf { it.isNotBlank() }
+            val refToUse = customRef ?: if (origin.isNotBlank()) "$origin/" else ""
+            val props = mutableMapOf("Accept" to "*/*")
+            if (refToUse.isNotBlank()) props["Referer"] = refToUse
+            if (origin.isNotBlank()) props["Origin"] = origin
+            httpFactory.setDefaultRequestProperties(props)
         } catch (_: Exception) {}
     }
 
@@ -611,9 +613,16 @@ fun LivePlayerOverlay(
                 }
             }
             if (engineMode == "vlc") {
+                val vlcSavedHdr = remember(activeUrl) { StreamHeaderRegistry.get(activeUrl) }
+                val vlcUa = if (uaIdx == 0 && !vlcSavedHdr?.userAgent.isNullOrBlank()) {
+                    vlcSavedHdr!!.userAgent
+                } else {
+                    SmartHealthEngine.USER_AGENTS[uaIdx.coerceIn(0, SmartHealthEngine.USER_AGENTS.lastIndex)]
+                }
                 EmbeddedVlcPlayerView(
                     streamUrl = activeUrl,
-                    userAgent = SmartHealthEngine.USER_AGENTS[uaIdx.coerceIn(0, SmartHealthEngine.USER_AGENTS.lastIndex)],
+                    userAgent = vlcUa,
+                    referer = vlcSavedHdr?.referer ?: "",
                     modifier = Modifier.fillMaxSize(),
                     onBuffering = { b -> isBuffering = b },
                     onFirstFrame = {
