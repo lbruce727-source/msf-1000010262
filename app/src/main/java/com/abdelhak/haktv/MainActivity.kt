@@ -1156,7 +1156,7 @@ private fun MainAppContent(
                         .background(Gold.copy(0.2f))
                         .border(0.6.dp, Gold.copy(0.7f))
                         .clickable {
-                            tab = 0
+                            tab = TvTab.CHANNELS
                             selectedGroup = "الكل"
                             selectedCountry = "الكل"
                         }
